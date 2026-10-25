@@ -38,6 +38,68 @@ public static class Preconditions
 
 #endif
 
+#if NET10_0_OR_GREATER
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static string ThrowIfNullOrEmpty(
+        [NotNull] string? argument,
+        [CallerArgumentExpression(nameof(argument))] string? parameterName = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(argument, parameterName);
+        return argument;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static string ThrowIfNullOrWhiteSpace(
+        [NotNull] string? argument,
+        [CallerArgumentExpression(nameof(argument))] string? parameterName = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(argument, parameterName);
+        return argument;
+    }
+
+#else
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static string ThrowIfNullOrEmpty(
+        [NotNull] string? argument,
+        [CallerArgumentExpression(nameof(argument))] string? paramName = null)
+    {
+        if (string.IsNullOrEmpty(argument))
+        {
+            throw new ArgumentException("Argument cannot be null or empty.", paramName);
+        }
+#if NETFRAMEWORK
+#pragma warning disable 8777
+        return argument!;
+#pragma warning restore 8777
+#else
+        return argument;
+#endif
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static string ThrowIfNullOrWhiteSpace(
+        [NotNull] string? argument,
+        [CallerArgumentExpression(nameof(argument))] string? paramName = null)
+    {
+        if (string.IsNullOrWhiteSpace(argument))
+        {
+            throw new ArgumentException("Argument cannot be null, empty, or consist only of white-space characters.", paramName);
+        }
+#if NETFRAMEWORK
+#pragma warning disable 8777
+        return argument!;
+#pragma warning restore 8777
+#else
+        return argument;
+#endif
+    }
+
+#endif
+
+
+
 #if NET8_0_OR_GREATER
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

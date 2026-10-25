@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Text;
 using Microsoft.CodeAnalysis.Text;
@@ -11,12 +10,6 @@ public class ObservableGenerator : IIncrementalGenerator
     private const string attributeSource = @"#nullable enable
 namespace NCoreUtils
 {
-    [System.AttributeUsage(System.AttributeTargets.Class, AllowMultiple = false)]
-    internal sealed class HasObservablePropertiesAttribute : System.Attribute
-    {
-        public HasObservablePropertiesAttribute() { /* noop */ }
-    }
-
     internal sealed class HasObservablePropertyAttribute : System.Attribute
     {
         public System.Type? EqualityComparer { get; set; }
@@ -29,35 +22,16 @@ namespace NCoreUtils
 
     private static UTF8Encoding Utf8 { get; } = new(false);
 
-    private static bool IsFieldVariableDeclation(SyntaxNode node)
-        => node is VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Parent: FieldDeclarationSyntax { Parent: ClassDeclarationSyntax or RecordDeclarationSyntax, AttributeLists.Count: > 0 } } };
-
-    private static readonly SymbolDisplayFormat qualifiedFormat = new(
-        globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Included,
-        typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
-        genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters,
-        miscellaneousOptions: SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers
-            | SymbolDisplayMiscellaneousOptions.UseSpecialTypes
-            | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier
-    );
-
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         context.RegisterPostInitializationOutput(context => context.AddSource("HasObservablePropertyAttribute.g.cs", SourceText.From(attributeSource, Utf8)));
 
-        IncrementalValuesProvider<ObservableFieldTarget> fields = context.SyntaxProvider.ForAttributeWithMetadataName(
+        IncrementalValuesProvider<PropertyDescriptor?> fields = context.SyntaxProvider.ForAttributeWithMetadataName(
             "NCoreUtils.HasObservablePropertyAttribute",
-            (node, _) => IsFieldVariableDeclation(node),
+            static (node, _) => node is FieldDeclarationSyntax or VariableDeclaratorSyntax,
             (ctx, cancellationToken) =>
             {
-                if (!ctx.SemanticModel.Compilation.HasLanguageVersionAtLeastEqualTo(LanguageVersion.CSharp8))
-                {
-                    return default;
-                }
-
-                FieldDeclarationSyntax fieldDeclaration = (FieldDeclarationSyntax)ctx.TargetNode.Parent!.Parent!;
-                IFieldSymbol fieldSymbol = (IFieldSymbol)ctx.TargetSymbol;
-                if (fieldSymbol.ContainingSymbol is INamedTypeSymbol host)
+                if (ctx.TargetSymbol is IFieldSymbol fieldSymbol && fieldSymbol.ContainingSymbol is INamedTypeSymbol host)
                 {
                     var attr = ctx.Attributes.FirstOrDefault(a => a.AttributeClass?.Name == "HasObservablePropertyAttribute");
                     INamedTypeSymbol? equalityComparer = null;
@@ -71,46 +45,57 @@ namespace NCoreUtils
                             ? (FieldChangeTriggerStrategy)istrat
                             : FieldChangeTriggerStrategy.Default;
                     }
-                    return new ObservableFieldTarget(ctx.SemanticModel, host, fieldSymbol, equalityComparer, strategy);
-                }
-                return default;
-            }
-        )
-        .Where(t => t is not null)!;
-
-        var targets = fields.Collect().SelectMany((items, cancellationToken) =>
-        {
-            var types = new ConcurrentDictionary<ITypeSymbol, TypeDescriptor>(SymbolEqualityComparer.Default);
-            TypeDescriptor GetOrCreateTypeDescriptor(ITypeSymbol ty)
-                => types.GetOrAdd(ty, static ty => new TypeDescriptor(
-                    @namespace: ty.ContainingNamespace.ToDisplayString(new(typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces)),
-                    name: ty.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
-                    qualifiedName: ty.ToDisplayString(qualifiedFormat)
-                ));
-            return items
-                .GroupBy(item => GetOrCreateTypeDescriptor(item.Host))
-                .Select(g => new TargetDescriptor(
-                    g.Key,
-                    g.Select(item => new PropertyDescriptor(
-                        ownerType: g.Key,
-                        valueType: GetOrCreateTypeDescriptor(item.Field.Type),
-                        fieldName: item.Field.Name,
-                        propertyName: item.Field.Name.Capitalize(),
-                        equalityComparer: item.EqualityComparer is ITypeSymbol equalityComparer
+                    return new PropertyDescriptor(
+                        ownerType: TypeDescriptor.FromSymbol(host),
+                        valueType: TypeDescriptor.FromSymbol(fieldSymbol.Type),
+                        fieldName: fieldSymbol.Name,
+                        propertyName: fieldSymbol.Name.Capitalize(),
+                        equalityComparer: equalityComparer is not null
                             ? new EqualityComparerDescriptor(
-                                type: GetOrCreateTypeDescriptor(equalityComparer),
+                                type: TypeDescriptor.FromSymbol(equalityComparer),
                                 singletonMember: equalityComparer.GetMembers().FirstOrDefault(m => m is IPropertySymbol p && p.IsStatic && p.Name == "Singleton")?.Name
                             )
                             : default,
-                        strategy: item.Strategy
-                    )).ToImmutableArray()
-                ));
-        });
+                        strategy: strategy
+                    );
+                }
+                return default;
+            }
+        );
 
-        context.RegisterSourceOutput(targets, (ctx, target) =>
+        // var targets = fields.Collect().SelectMany((items, cancellationToken) =>
+        // {
+        //     return items
+        //         .GroupBy(item => item.Host)
+        //         .Select(g => new TargetDescriptor(
+        //             g.Key,
+        //             g.Select(item => new PropertyDescriptor(
+        //                 ownerType: g.Key,
+        //                 valueType: item.ValueType,
+        //                 fieldName: item.FieldName,
+        //                 propertyName: item.FieldName.Capitalize(),
+        //                 equalityComparer: item.EqualityComparer,
+        //                 strategy: item.Strategy
+        //             )).ToImmutableArray()
+        //         ));
+        // });
+
+        // context.RegisterSourceOutput(targets, (ctx, target) =>
+        // {
+        //     var unit = ObservableEmitter.EmitUnit(target);
+        //     ctx.AddSource($"{target.Type.Name}.g.cs", unit.GetText(Utf8));
+        // });
+
+        context.RegisterSourceOutput(fields, (ctx, target) =>
         {
-            var unit = ObservableEmitter.EmitUnit(target);
-            ctx.AddSource($"{target.Type.Name}.g.cs", unit.GetText(Utf8));
+            if (target is null)
+            {
+                return;
+            }
+            // var unit = ObservableEmitter.EmitUnit(target);
+            var unit = ObservableEmitter.EmitUnit(target.OwnerType, ImmutableArray.Create(target));
+            var hintName = $"{target.OwnerType.QualifiedName.Replace("global::", "").Replace('.', '_')}_{target.PropertyName}.g.cs";
+            ctx.AddSource(hintName, unit.GetText(Utf8));
         });
     }
 }

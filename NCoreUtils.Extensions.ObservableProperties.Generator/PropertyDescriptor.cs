@@ -51,15 +51,15 @@ internal class PropertyDescriptor(
 
     public string SetFieldName => field ??= $"_{FieldName}HasBeenSet";
 
-    public IdentifierNameSyntax FieldIdentifier => field ??= IdentifierName(FieldName);
+    public IdentifierNameSyntax FieldIdentifier => IdentifierName(FieldName);
 
-    public IdentifierNameSyntax PropertyIdentifier => field ??= IdentifierName(PropertyName);
+    public IdentifierNameSyntax PropertyIdentifier => IdentifierName(PropertyName);
 
-    public IdentifierNameSyntax SetFieldIdentifier => field ??= IdentifierName(SetFieldName);
+    public IdentifierNameSyntax SetFieldIdentifier => IdentifierName(SetFieldName);
 
-    public ExpressionSyntax FieldExpression => field ??= CreateFieldExpression(FieldName, FieldIdentifier);
+    public ExpressionSyntax FieldExpression => CreateFieldExpression(FieldName, FieldIdentifier);
 
-    public DocumentationCommentTriviaSyntax DocumentationComment => field ??= CreateDocumentationComment(FieldIdentifier);
+    public DocumentationCommentTriviaSyntax DocumentationComment => CreateDocumentationComment(FieldIdentifier);
 
     #region equality
 

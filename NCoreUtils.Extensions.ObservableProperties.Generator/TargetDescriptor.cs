@@ -11,12 +11,12 @@ internal class TargetDescriptor(TypeDescriptor type, ImmutableArray<PropertyDesc
 
     #region equality
 
-    public bool Equals([NotNullWhen(false)] TargetDescriptor? other)
+    public bool Equals([NotNullWhen(true)] TargetDescriptor? other)
         => other is not null
             && Type == other.Type
             && Properties.SequenceEqual(other.Properties);
 
-    public override bool Equals([NotNullWhen(false)] object? obj)
+    public override bool Equals([NotNullWhen(true)] object? obj)
         => Equals(obj as TargetDescriptor);
 
     public override int GetHashCode()

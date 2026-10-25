@@ -7,53 +7,53 @@ internal static class SyntaxFactoryHelper
     public static class Identifiers
     {
         [SuppressMessage("Style", "IDE1006:Naming Styles", Justification = "Property name must match the contained string.")]
-        public static SyntaxToken value { get; } = Identifier(nameof(value));
+        public static SyntaxToken value => Identifier(nameof(value));
 
-        public static SyntaxToken OnPropertyChanged { get; } = Identifier(nameof(OnPropertyChanged));
+        public static SyntaxToken OnPropertyChanged => Identifier(nameof(OnPropertyChanged));
     }
 
     public static class IdentifierNames
     {
         [SuppressMessage("Style", "IDE1006:Naming Styles", Justification = "Property name must match the contained string.")]
-        public static IdentifierNameSyntax value { get; } = IdentifierName(Identifiers.value);
+        public static IdentifierNameSyntax value => IdentifierName(Identifiers.value);
 
-        public static IdentifierNameSyntax OnPropertyChanged { get; } = IdentifierName(Identifiers.OnPropertyChanged);
+        public static IdentifierNameSyntax OnPropertyChanged => IdentifierName(Identifiers.OnPropertyChanged);
     }
 
     public static class Keywords
     {
-        public static SyntaxToken Partial { get; } = Token(SyntaxKind.PartialKeyword);
+        public static SyntaxToken Partial => Token(SyntaxKind.PartialKeyword);
 
-        public static SyntaxToken Private { get; } = Token(SyntaxKind.PrivateKeyword);
+        public static SyntaxToken Private => Token(SyntaxKind.PrivateKeyword);
 
-        public static SyntaxToken Public { get; } = Token(SyntaxKind.PublicKeyword);
+        public static SyntaxToken Public => Token(SyntaxKind.PublicKeyword);
 
-        public static SyntaxToken Ref { get; } = Token(SyntaxKind.RefKeyword);
+        public static SyntaxToken Ref => Token(SyntaxKind.RefKeyword);
     }
 
     public static class Tokens
     {
-        public static SyntaxToken CloseParen { get; } = Token(SyntaxKind.CloseParenToken);
+        public static SyntaxToken CloseParen => Token(SyntaxKind.CloseParenToken);
 
-        public static SyntaxToken OpenParen { get; } = Token(SyntaxKind.OpenParenToken);
+        public static SyntaxToken OpenParen => Token(SyntaxKind.OpenParenToken);
 
-        public static SyntaxToken Semicolon { get; } = Token(SyntaxKind.SemicolonToken);
+        public static SyntaxToken Semicolon => Token(SyntaxKind.SemicolonToken);
     }
 
     public static class Types
     {
-        public static PredefinedTypeSyntax Int32 { get; } = PredefinedType(Token(SyntaxKind.IntKeyword));
+        public static PredefinedTypeSyntax Int32 => PredefinedType(Token(SyntaxKind.IntKeyword));
 
-        public static TypeSyntax Interlocked => field ??= ParseTypeName("System.Threading.Interlocked");
+        public static TypeSyntax Interlocked => ParseTypeName("System.Threading.Interlocked");
 
-        public static NameSyntax GeneratedCodeAttribute => field ??= ParseName("System.CodeDom.Compiler.GeneratedCodeAttribute");
+        public static NameSyntax GeneratedCodeAttribute => ParseName("System.CodeDom.Compiler.GeneratedCodeAttribute");
     }
 
     public static class Methods
     {
         public static class Interlocked
         {
-            public static ExpressionSyntax CompareExchange => field ??= SimpleMemberAccessExpression(
+            public static ExpressionSyntax CompareExchange => SimpleMemberAccessExpression(
                 Types.Interlocked,
                 IdentifierName("CompareExchange")
             );
@@ -62,16 +62,16 @@ internal static class SyntaxFactoryHelper
 
     public static class Trivias
     {
-        public static SyntaxTrivia Tab4 { get; } = Whitespace("    ");
+        public static SyntaxTrivia Tab4 => Whitespace("    ");
 
-        public static SyntaxTrivia EndOfLine { get; } = EndOfLine("\r\n");
+        public static SyntaxTrivia EndOfLine => EndOfLine("\r\n");
     }
 
     public static LiteralExpressionSyntax NumericLiteralExpression(int value)
         => LiteralExpression(SyntaxKind.NumericLiteralExpression, Literal(value));
 
     public static LiteralExpressionSyntax ZeroNumericLiteralExpression
-        => field ??= NumericLiteralExpression(0);
+        => NumericLiteralExpression(0);
 
     public static LiteralExpressionSyntax StringLiteralExpression(string value)
         => LiteralExpression(SyntaxKind.StringLiteralExpression, Literal(value));
@@ -128,7 +128,7 @@ internal static class SyntaxFactoryHelper
         params ExpressionSyntax[] args)
         => InvocationExpression(expression, Args(args));
 
-    private static SyntaxToken NameOfIdentifier { get; } = Identifier(
+    private static SyntaxToken NameOfIdentifier => Identifier(
         TriviaList(),
         SyntaxKind.NameOfKeyword,
         "nameof",

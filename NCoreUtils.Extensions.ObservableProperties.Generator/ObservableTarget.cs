@@ -19,56 +19,49 @@ public enum FieldChangeTriggerStrategy
 }
 
 internal class ObservableFieldTarget(
-    SemanticModel semanticModel,
-    INamedTypeSymbol host,
-    IFieldSymbol field,
-    INamedTypeSymbol? equalityComparer,
+    TypeDescriptor host,
+    TypeDescriptor valueType,
+    string fieldName,
+    EqualityComparerDescriptor? equalityComparer,
     FieldChangeTriggerStrategy strategy)
+    : IEquatable<ObservableFieldTarget>
 {
-    public SemanticModel SemanticModel { get; } = semanticModel ?? throw new ArgumentNullException(nameof(semanticModel));
+    public TypeDescriptor Host { get; } = host ?? throw new ArgumentNullException(nameof(host));
 
-    public INamedTypeSymbol Host { get; } = host ?? throw new ArgumentNullException(nameof(host));
+    public TypeDescriptor ValueType { get; } = valueType ?? throw new ArgumentNullException(nameof(valueType));
 
-    public IFieldSymbol Field { get; } = field ?? throw new ArgumentNullException(nameof(field));
+    public string FieldName { get; } = fieldName ?? throw new ArgumentNullException(nameof(fieldName));
 
-    public INamedTypeSymbol? EqualityComparer { get; } = equalityComparer;
-
-    public FieldChangeTriggerStrategy Strategy { get; } = strategy;
-}
-
-internal class ObservableFieldSettings(IFieldSymbol field, INamedTypeSymbol? equalityComparer, FieldChangeTriggerStrategy strategy)
-{
-    private ExpressionSyntax? _equalityComparerInstanceSyntax;
-
-    public IFieldSymbol Field { get; } = field;
-
-    public INamedTypeSymbol? EqualityComparer { get; } = equalityComparer;
+    public EqualityComparerDescriptor? EqualityComparer { get; } = equalityComparer;
 
     public FieldChangeTriggerStrategy Strategy { get; } = strategy;
 
-    public string Name => Field.Name;
+    #region equality
 
-    public ITypeSymbol Type => Field.Type;
+    public static bool operator== (ObservableFieldTarget? a, ObservableFieldTarget? b)
+        => a is null
+            ? b is null
+            : a.Equals(b);
 
-    public ExpressionSyntax EqualityComparerInstanceSyntax
-    {
-        get
-        {
-            if (EqualityComparer is null)
-            {
-                throw new InvalidOperationException("EqualityComparer is not defined.");
-            }
-            return _equalityComparerInstanceSyntax ??= EqualityComparer.GetMembers().Any(e => e.IsStatic && e is IPropertySymbol && e.Name == "Singleton")
-                ? SyntaxFactory.MemberAccessExpression(
-                    kind: SyntaxKind.SimpleMemberAccessExpression,
-                    expression: SyntaxFactory.ParseTypeName(EqualityComparer.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)),
-                    name: SyntaxFactory.IdentifierName("Singleton")
-                )
-                : SyntaxFactory.ObjectCreationExpression(
-                    type: SyntaxFactory.ParseTypeName(EqualityComparer.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)),
-                    argumentList: SyntaxFactory.ArgumentList(SyntaxFactory.Token(SyntaxKind.OpenParenToken), SyntaxFactory.SeparatedList(Array.Empty<ArgumentSyntax>()), SyntaxFactory.Token(SyntaxKind.CloseParenToken)),
-                    initializer: default
-                );
-        }
-    }
+    public static bool operator!= (ObservableFieldTarget? a, ObservableFieldTarget? b)
+        => !(a == b);
+
+    public bool Equals([NotNullWhen(true)] ObservableFieldTarget? other)
+        => ReferenceEquals(this, other)
+            || (other is not null
+                && Host.Equals(other.Host)
+                && ValueType.Equals(other.ValueType)
+                && StringComparer.Ordinal.Equals(FieldName, other.FieldName)
+                && EqualityComparer == other.EqualityComparer
+                && Strategy == other.Strategy);
+
+    public override bool Equals([NotNullWhen(true)] object? obj)
+        => Equals(obj as ObservableFieldTarget);
+
+    public override int GetHashCode()
+        => Host.GetHashCode()
+            ^ ValueType.GetHashCode()
+            ^ StringComparer.Ordinal.GetHashCode(FieldName);
+
+    #endregion
 }

@@ -6,6 +6,7 @@
     <IsTrimmable>false</IsTrimmable>
     <LangVersion>14.0</LangVersion>
     <Nullable>enable</Nullable>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
   </PropertyGroup>
 
   <ItemGroup>

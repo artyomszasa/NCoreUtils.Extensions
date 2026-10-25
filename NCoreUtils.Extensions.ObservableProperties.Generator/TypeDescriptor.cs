@@ -5,13 +5,30 @@ namespace NCoreUtils.ObservableProperties;
 internal class TypeDescriptor(string @namespace, string name, string qualifiedName)
     : IEquatable<TypeDescriptor>
 {
+    private static readonly SymbolDisplayFormat qualifiedFormat = new(
+        globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Included,
+        typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
+        genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters,
+        miscellaneousOptions: SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers
+            | SymbolDisplayMiscellaneousOptions.UseSpecialTypes
+            | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier
+    );
+
+    public static TypeDescriptor FromSymbol(ITypeSymbol ty) => new(
+        @namespace: ty.ContainingNamespace is { IsGlobalNamespace: false } containingNamespace
+            ? containingNamespace.ToDisplayString(new(typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces))
+            : string.Empty,
+        name: ty.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
+        qualifiedName: ty.ToDisplayString(qualifiedFormat)
+    );
+
     public string Namespace { get; } = @namespace;
 
     public string Name { get; } = name;
 
     public string QualifiedName { get; } = qualifiedName;
 
-    public TypeSyntax Syntax => field ??= ParseTypeName(QualifiedName);
+    public TypeSyntax Syntax => ParseTypeName(QualifiedName);
 
     #region equality
 

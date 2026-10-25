@@ -18,7 +18,7 @@ internal class EqualityComparerDescriptor(TypeDescriptor type, string? singleton
 
     public string? SingletonMember { get; } = singletonMember;
 
-    public ExpressionSyntax AccessExpression => field ??= CreateAccessSyntax(Type, SingletonMember);
+    public ExpressionSyntax AccessExpression => CreateAccessSyntax(Type, SingletonMember);
 
     #region equality
 

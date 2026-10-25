@@ -36,6 +36,7 @@ public abstract partial class ResumableUploader<TResult> : ResumableUploader, ID
         }
     }
 
+
     private readonly IMemoryOwner<byte> _buffer;
 
     private long _sent;
@@ -44,10 +45,10 @@ public abstract partial class ResumableUploader<TResult> : ResumableUploader, ID
 
     public event EventHandler<ResumableUploaderProgressArgs>? UploadProgress;
 
-    private long Sent
+    protected long Sent
     {
         get => _sent;
-        set
+        private set
         {
             if (_sent != value)
             {
@@ -124,19 +125,6 @@ public abstract partial class ResumableUploader<TResult> : ResumableUploader, ID
         }
     }
 
-    private async Task<HttpResponseMessage> SendChunkAsync(int size, bool final, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var targetSize = Sent + size;
-        var content = new ReadOnlyMemoryContent(size == _buffer.Memory.Length ? _buffer.Memory : _buffer.Memory[..size]);
-        var headers = content.Headers;
-        headers.ContentLength = size;
-        headers.ContentType = ContentType;
-        headers.ContentRange = !final ? new ContentRangeHeaderValue(Sent, targetSize - 1L) : new ContentRangeHeaderValue(Sent, targetSize - 1L, targetSize);
-        using var request = new HttpRequestMessage(HttpMethod.Put, EndPoint) { Content = content };
-        return await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-    }
-
     private async ValueTask<int> FillBuffer(Stream stream, CancellationToken cancellationToken)
     {
         var totalRead = 0;
@@ -151,6 +139,39 @@ public abstract partial class ResumableUploader<TResult> : ResumableUploader, ID
     }
 
     // private static Memory.SpanEmplaceableEmplacer<GoogleErrorDetails> GoogleErrorDetailsEmplacer { get; } = new();
+
+    protected virtual async Task<HttpResponseMessage> SendChunkAsync(int size, bool final, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var targetSize = Sent + size;
+        var content = new ReadOnlyMemoryContent(size == _buffer.Memory.Length ? _buffer.Memory : _buffer.Memory[..size]);
+        var headers = content.Headers;
+        headers.ContentLength = size;
+        headers.ContentType = ContentType;
+        headers.ContentRange = !final ? new ContentRangeHeaderValue(Sent, targetSize - 1L) : new ContentRangeHeaderValue(Sent, targetSize - 1L, targetSize);
+        using var request = new HttpRequestMessage(HttpMethod.Put, EndPoint) { Content = content };
+        return await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+    }
+
+    protected virtual async ValueTask ValidateIntermediateChunkUploadResponseAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        if (response.StatusCode != HttpStatusCode.PermanentRedirect)
+        {
+            await ThrowOnResponseFailure(response, CancellationToken.None);
+        }
+    }
+
+    protected virtual async ValueTask ValidateFinalChunkUploadResponseAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        if (response.StatusCode != HttpStatusCode.OK && response.StatusCode != HttpStatusCode.Created)
+        {
+            await ThrowOnResponseFailure(response, CancellationToken.None);
+        }
+    }
 
     protected virtual void OnUploadProgress(long value)
     {
@@ -192,18 +213,12 @@ public abstract partial class ResumableUploader<TResult> : ResumableUploader, ID
                 using var response = await SendChunkAsync(size, final, cancellationToken).ConfigureAwait(false);
                 if (final)
                 {
-                    if (response.StatusCode != HttpStatusCode.OK && response.StatusCode != HttpStatusCode.Created)
-                    {
-                        await ThrowOnResponseFailure(response, CancellationToken.None);
-                    }
+                    await ValidateFinalChunkUploadResponseAsync(response, cancellationToken).ConfigureAwait(false);
                     // final chunk upload successfull
                     Sent += size;
                     return await ProcessFinalResponseAsync(response, cancellationToken).ConfigureAwait(false);
                 }
-                if (response.StatusCode != HttpStatusCode.PermanentRedirect)
-                {
-                    await ThrowOnResponseFailure(response, CancellationToken.None);
-                }
+                await ValidateIntermediateChunkUploadResponseAsync(response, cancellationToken).ConfigureAwait(false);
                 // chunk upload successfull (TODO: check if response range is set properly)
                 Sent += size;
             }
