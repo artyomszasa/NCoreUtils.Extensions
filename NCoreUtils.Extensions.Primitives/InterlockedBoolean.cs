@@ -7,10 +7,22 @@ public struct InterlockedBoolean
 {
     private int _value;
 
-    public bool Value
+    public readonly bool RelaxedValue
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => 0 != _value;
+    }
+
+    public bool VolatileValue
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => 0 != Volatile.Read(ref _value);
+    }
+
+    public bool Value
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => 0 != Interlocked.CompareExchange(ref _value, 0, 0);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
