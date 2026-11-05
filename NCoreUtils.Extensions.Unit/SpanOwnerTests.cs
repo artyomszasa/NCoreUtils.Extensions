@@ -124,4 +124,38 @@ public class SpanOwnerTests
             Ignore(buffer[127]);
         });
     }
+
+    [Theory]
+    [InlineData(0, 127)]
+    [InlineData(100, 27)]
+    [InlineData(127, 0)]
+    public void SliceWithinLength(int start, int length)
+    {
+        using var shared = SpanOwner.Allocate<byte>(127);
+        Assert.Equal(length, shared.Slice(start, length).Length);
+        using var owned = SpanOwner.Allocate(ArrayPool<byte>.Create(), 127);
+        Assert.Equal(length, owned.Slice(start, length).Length);
+    }
+
+    // The rented array is usually larger than 127 (e.g. 128), so these slices fit in the array
+    // but must still be rejected because they exceed the logical length.
+    [Theory]
+    [InlineData(100, 28)]
+    [InlineData(0, 128)]
+    [InlineData(128, 0)]
+    [InlineData(-1, 1)]
+    [InlineData(0, -1)]
+    public void SliceOutOfRange(int start, int length)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        {
+            using var buffer = SpanOwner.Allocate<byte>(127);
+            Ignore(buffer.Slice(start, length).Length);
+        });
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        {
+            using var buffer = SpanOwner.Allocate(ArrayPool<byte>.Create(), 127);
+            Ignore(buffer.Slice(start, length).Length);
+        });
+    }
 }
