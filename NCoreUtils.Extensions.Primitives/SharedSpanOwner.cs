@@ -64,19 +64,19 @@ public readonly ref struct SharedSpanOwner<T>(int length)
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public readonly Span<T> Slice(int start, int length)
-#if NET6_0_OR_GREATER
     {
         Preconditions.ThrowIfNegative(start);
         Preconditions.ThrowIfNegative(length);
         Preconditions.ThrowIfGreaterThan(length, Length - start);
+#if NET6_0_OR_GREATER
         return System.Runtime.InteropServices.MemoryMarshal.CreateSpan(
             ref Unsafe.Add(ref System.Runtime.InteropServices.MemoryMarshal.GetArrayDataReference(_array), start),
             length
         );
-    }
 #else
-        => new(_array, start, length);
+        return new(_array, start, length);
 #endif
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Dispose()
