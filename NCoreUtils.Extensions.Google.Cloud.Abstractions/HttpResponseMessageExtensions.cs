@@ -5,6 +5,9 @@ namespace NCoreUtils.Google;
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(GoogleErrorResponse))]
+#if NET8_0_OR_GREATER
+[JsonSerializable(typeof(GoogleRpcErrorDetails))]
+#endif
 internal partial class GoogleCloudApiErrorSerializerContext : JsonSerializerContext { }
 
 #if NETSTANDARD2_1 || NETFRAMEWORK
@@ -29,7 +32,10 @@ public static class HttpResponseMessageExtensions
 
             if (responseContent is null or "")
             {
-                throw new GoogleCloudException($"Server responded with status code {response.StatusCode} (no body).");
+                throw new GoogleCloudException($"Server responded with status code {response.StatusCode} (no body).")
+                {
+                    StatusCode = response.StatusCode
+                };
             }
             GoogleErrorResponse? gresponse;
             try
@@ -38,9 +44,15 @@ public static class HttpResponseMessageExtensions
             }
             catch
             {
-                throw new GoogleCloudException($"Server responded with status code {response.StatusCode} and unrecognized body: {responseContent}.");
+                throw new GoogleCloudException($"Server responded with status code {response.StatusCode} and unrecognized body: {responseContent}.")
+                {
+                    StatusCode = response.StatusCode
+                };
             }
-            throw new GoogleCloudException(gresponse?.Error);
+            throw new GoogleCloudException(gresponse?.Error)
+            {
+                StatusCode = response.StatusCode
+            };
         }
     }
 }

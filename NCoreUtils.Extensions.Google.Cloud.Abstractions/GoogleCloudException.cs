@@ -64,6 +64,8 @@ public class GoogleCloudException(string? message, GoogleErrorData? errorData = 
         return $"{message.TrimEnd('.')}:{FormatGoogleError(googleError, includeDot: true)}";
     }
 
+    public System.Net.HttpStatusCode? StatusCode { get; internal set; }
+
     public GoogleErrorData? ErrorData { get; } = errorData;
 
     public GoogleCloudException(GoogleErrorData? errorData)

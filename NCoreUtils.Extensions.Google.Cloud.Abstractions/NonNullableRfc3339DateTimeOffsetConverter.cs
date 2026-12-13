@@ -1,4 +1,4 @@
-using System.Buffers;
+﻿using System.Buffers;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -67,23 +67,50 @@ public class NonNullableRfc3339DateTimeOffsetConverter : JsonConverter<DateTimeO
         return false;
     }
 
-    private static ReadOnlySpan<double> PowersOf10 =>
+    private static ReadOnlySpan<int> TickMultipliers =>
     [
-        1.0,
-        10.0,
-        100.0,
-        1000.0,
-        10000.0,
-        100000.0,
-        1000000.0,
-        10000000.0,
-        100000000.0,
-        1000000000.0,
-        10000000000.0,
-        100000000000.0,
-        1000000000000.0,
-        10000000000000.0,
+        10000000, // 0 digits (unused)
+        1000000,
+        100000,
+        10000,
+        1000,
+        100,
+        10,
+        1
     ];
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool TryParseOffset(ReadOnlySpan<byte> input, out TimeSpan offset)
+    {
+        // Z | z | (+|-)HH:MM
+        if (input.Length == 1 && (input[0] == (byte)'Z' || input[0] == (byte)'z'))
+        {
+            offset = TimeSpan.Zero;
+            return true;
+        }
+        if (input.Length == 6
+            && (input[0] == (byte)'+' || input[0] == (byte)'-')
+            && IsAsciiDigit(input[1], out var h0)
+            && IsAsciiDigit(input[2], out var h1)
+            && input[3] == (byte)':'
+            && IsAsciiDigit(input[4], out var m0)
+            && IsAsciiDigit(input[5], out var m1))
+        {
+            var hours = unchecked((int)(h0 * 10u + h1));
+            var minutes = unchecked((int)(m0 * 10u + m1));
+            if (hours <= 14 && minutes <= 59)
+            {
+                offset = new TimeSpan(hours, minutes, 0);
+                if (input[0] == (byte)'-')
+                {
+                    offset = offset.Negate();
+                }
+                return true;
+            }
+        }
+        offset = default;
+        return false;
+    }
 
 #if NET6_0_OR_GREATER
     [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
@@ -92,52 +119,49 @@ public class NonNullableRfc3339DateTimeOffsetConverter : JsonConverter<DateTimeO
 #endif
     private static bool TryParseFastPath(ReadOnlySpan<byte> input, out DateTimeOffset value)
     {
+        // Handles RFC 3339 timestamps as emitted by Google APIs, e.g.:
+        //   2014-10-02T15:01:23Z
+        //   2014-10-02T15:01:23.045123456Z
+        //   2014-10-02T15:01:23+05:30
+        // Fractional digits beyond tick precision (7 digits) are truncated.
         if (TryParseNonFractional(input, out var dateTime))
         {
             var rest = input[19 .. ];
-            if (rest.Length == 0)
-            {
-                value = default;
-                return false;
-            }
-            double secFraction = .0;
-            if (rest[0] == (byte)'.')
+            var fractionTicks = 0L;
+            if (rest.Length > 0 && rest[0] == (byte)'.')
             {
                 rest = rest[1 .. ];
                 var num = 0;
-                var frac = 0u;
-                while (true)
+                var frac = 0;
+                while (num < rest.Length && IsAsciiDigit(rest[num], out var f))
                 {
-                    if (rest.Length <= num)
+                    if (num < 7)
                     {
-                        value = default;
-                        return false;
+                        frac = frac * 10 + unchecked((int)f);
                     }
-                    if (IsAsciiDigit(rest[num], out var f))
-                    {
-                        frac = frac * 10u + f;
-                        ++num;
-                    }
-                    else
-                    {
-                        break;
-                    }
+                    ++num;
                 }
-                secFraction = frac / PowersOf10[num];
-                rest = rest[num .. ];
-            }
-            if (rest[0] == (byte)'Z')
-            {
-                if (rest.Length != 1)
+                if (num == 0)
                 {
                     value = default;
                     return false;
                 }
-                var (year, month, day, hour, minute, second) = dateTime;
-                value = new DateTimeOffset(year, month, day, hour, minute, second, TimeSpan.Zero) + TimeSpan.FromSeconds(secFraction);
-                return true;
+                fractionTicks = num >= 7 ? frac : (long)frac * TickMultipliers[num];
+                rest = rest[num .. ];
             }
-            // FIXME: parse timezone
+            if (TryParseOffset(rest, out var offset))
+            {
+                var (year, month, day, hour, minute, second) = dateTime;
+                try
+                {
+                    value = new DateTimeOffset(year, month, day, hour, minute, second, offset).AddTicks(fractionTicks);
+                    return true;
+                }
+                catch (ArgumentOutOfRangeException)
+                {
+                    // invalid component values --> let the fallback path report the error
+                }
+            }
         }
         value = default;
         return false;
